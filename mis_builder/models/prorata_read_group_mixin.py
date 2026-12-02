@@ -38,6 +38,19 @@ class ProRataReadGroupMixin(models.AbstractModel):
         return intersect_days(item_dt_from, item_dt_to, dt_from, dt_to)
 
     @api.model
+    def _prorata_extended_groupby(self, groupby):
+        """True se ``groupby`` usa percorsi many2one o livelli data nuovi di
+        OCB (``partner_id.zone_id``, ``date:hour_of_day``...): l'SQL prorata
+        qui sotto usa il group by come nome di colonna, quindi quei casi
+        tornano al ``read_group`` standard (senza prorata), come gli altri casi
+        avanzati. Senza il supporto in OCB non c'è nulla da escludere."""
+        is_extended = getattr(self, "_read_group_is_extended", None)
+        if is_extended is None:
+            return False
+        groupbys = [groupby] if isinstance(groupby, str) else (groupby or [])
+        return any(is_extended(g) for g in groupbys)
+
+    @api.model
     def read_group(
         self, domain, fields, groupby, offset=0, limit=None, orderby=False, lazy=True
     ):
@@ -75,6 +88,7 @@ class ProRataReadGroupMixin(models.AbstractModel):
             date_from is None
             or date_to is None
             or any(":" in f for f in fields)
+            or self._prorata_extended_groupby(groupby)
             or offset
             or limit
             or orderby
